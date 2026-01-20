@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Pokémon GO Name Symbols</title>
+  <style>
+    :root { color-scheme: dark light; }
+    body { font-family: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif; margin: 24px; max-width: 900px; }
+    h1 { font-size: 20px; margin: 0 0 12px; color: rgba(255,255,255,.95); }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .card { border: 1px solid rgba(255,255,255,.14); border-radius: 14px; padding: 14px; background: #0b0f14; }
+    label { display:block; font-size: 12px; opacity: .85; margin-bottom: 6px; color: rgba(255,255,255,.85); }
+    input[type="text"], textarea, select {
+      width: 100%; box-sizing: border-box; padding: 10px 12px;
+      border-radius: 10px; border: 1px solid rgba(255,255,255,.14);
+      background: #000; color: rgba(255,255,255,.92);
+    }
+    textarea { min-height: 84px; resize: vertical; font-size: 18px; letter-spacing: .5px; }
+    .controls { display:grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .btns { display:flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+    button {
+      padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(255,255,255,.14);
+      background: rgba(255,255,255,.06); color: rgba(255,255,255,.92); cursor: pointer;
+    }
+    button.primary { background: rgba(0,128,255,.22); border-color: rgba(0,128,255,.35); }
+    .hint { font-size: 12px; opacity: .85; margin-top: 8px; line-height: 1.35; color: rgba(255,255,255,.8); }
+    footer { margin-top: 18px; font-size: 12px; opacity: .75; text-align: center; color: rgba(255,255,255,.75); }
+    body { background: #000; }
+  </style>
+</head>
+<body>
+  <h1>Pokémon GO Name Symbols Generator</h1>
+
+  <div class="row">
+    <div class="card">
+      <label for="input">Input</label>
+      <input id="input" type="text" value="151515 / 100" />
+
+      <div class="controls" style="margin-top:12px;">
+        <div>
+          <label for="style">Digit Style</label>
+          <select id="style">
+            <option value="plain">Plain</option>
+            <option value="circled_white">Circled (black on white) ①②③…⑮…</option>
+            <option value="circled_black">Negative circled (white on black) ⓵⓶⓷…⓯…</option>
+            <option value="superscript">Superscript ⁰¹²³… (100 -> ¹⁰⁰)</option>
+          </select>
+        </div>
+
+        <div>
+          <label for="mode">Number mode</label>
+          <select id="mode">
+            <option value="tokens">Tokens (15 -> ⑮, 151515 -> ⑮⑮⑮)</option>
+            <option value="digits">Digits (15 -> ①⑤)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="btns">
+        <button class="primary" id="generate">Generate</button>
+        <button id="copy">Copy output</button>
+        <button id="clear">Clear</button>
+      </div>
+
+      <div class="hint">
+        Tokens mode now also recognises repeated 2-digit runs like <b>151515</b> and converts them to <b>⑮⑮⑮</b> (or <b>⓯⓯⓯</b>).
+      </div>
+    </div>
+
+    <div class="card">
+      <label for="output">Output</label>
+      <textarea id="output" readonly></textarea>
+      <div class="hint"><span id="copystatus"></span></div>
+    </div>
+  </div>
+
+  <footer>
+    <span id="copyright">© 2026 James Richmond</span>
+  </footer>
+
+<script>
+  // Circled (black number on white circle): 0, 1-20
+  const circledWhiteDigits = {
+    "0": "⓪", "1": "①", "2": "②", "3": "③", "4": "④",
+    "5": "⑤", "6": "⑥", "7": "⑦", "8": "⑧", "9": "⑨"
+  };
+  const circledWhiteTokens = {
+    0:"⓪", 1:"①", 2:"②", 3:"③", 4:"④", 5:"⑤", 6:"⑥", 7:"⑦", 8:"⑧", 9:"⑨", 10:"⑩",
+    11:"⑪", 12:"⑫", 13:"⑬", 14:"⑭", 15:"⑮", 16:"⑯", 17:"⑰", 18:"⑱", 19:"⑲", 20:"⑳"
+  };
+
+  // Negative circled (white number on black circle): 0, 1-20
+  const circledBlackDigits = {
+    "0":"⓿", "1":"⓵", "2":"⓶", "3":"⓷", "4":"⓸",
+    "5":"⓹", "6":"⓺", "7":"⓻", "8":"⓼", "9":"⓽"
+  };
+  const circledBlackTokens = {
+    0:"⓿", 1:"⓵", 2:"⓶", 3:"⓷", 4:"⓸", 5:"⓹", 6:"⓺", 7:"⓻", 8:"⓼", 9:"⓽", 10:"⓾",
+    11:"⓫", 12:"⓬", 13:"⓭", 14:"⓮", 15:"⓯", 16:"⓰", 17:"⓱", 18:"⓲", 19:"⓳", 20:"⓴"
+  };
+
+  // Superscripts
+  const superscriptDigits = {
+    "0":"⁰","1":"¹","2":"²","3":"³","4":"⁴","5":"⁵","6":"⁶","7":"⁷","8":"⁸","9":"⁹",
+    "+":"⁺","-":"⁻","=":"⁼","(":"⁽",")":"⁾"
+  };
+
+  function convertDigits(str, map) {
+    return [...str].map(ch => map[ch] ?? ch).join("");
+  }
+
+  // NEW: convert sequences like 151515 -> ⑮⑮⑮ (or ⓯⓯⓯), before normal token conversion
+  function convertRepeatedTwoDigitChunks(text, tokenMap) {
+    // Look for digit runs 4+ long, attempt to split into 2-digit chunks
+    return text.replace(/\d{4,}/g, (m) => {
+      if (m.length % 2 !== 0) return m;
+
+      const chunks = [];
+      for (let i = 0; i < m.length; i += 2) {
+        const n = Number(m.slice(i, i + 2));
+        // Only 10–20 have single-glyph "token" forms that we want here
+        if (!(n >= 10 && n <= 20) || !tokenMap[n]) return m;
+        chunks.push(tokenMap[n]);
+      }
+      return chunks.join("");
+    });
+  }
+
+  function convertNumberTokens(text, tokenMap, digitMapFallback) {
+    // First, handle 2-digit repeats like 151515 -> ⑮⑮⑮
+    text = convertRepeatedTwoDigitChunks(text, tokenMap);
+
+    // Then, normal number token conversion
+    return text.replace(/\d+/g, (m) => {
+      const n = Number(m);
+      if (Number.isFinite(n) && tokenMap[n] !== undefined && String(n) === String(Number(m))) {
+        return tokenMap[n];
+      }
+      return convertDigits(m, digitMapFallback);
+    });
+  }
+
+  function generate() {
+    const input = document.getElementById("input").value;
+    const style = document.getElementById("style").value;
+    const mode = document.getElementById("mode").value;
+
+    let out = input;
+
+    if (style === "plain") {
+      out = input;
+    } else if (style === "circled_white") {
+      out = (mode === "tokens")
+        ? convertNumberTokens(input, circledWhiteTokens, circledWhiteDigits)
+        : convertDigits(input, circledWhiteDigits);
+    } else if (style === "circled_black") {
+      out = (mode === "tokens")
+        ? convertNumberTokens(input, circledBlackTokens, circledBlackDigits)
+        : convertDigits(input, circledBlackDigits);
+    } else if (style === "superscript") {
+      // Superscript is always per-digit
+      out = convertDigits(input, superscriptDigits);
+    }
+
+    document.getElementById("output").value = out;
+    setStatus("");
+  }
+
+  async function copyOutput() {
+    const ta = document.getElementById("output");
+    const text = ta.value;
+    if (!text) return setStatus("Nothing to copy.");
+
+    try {
+      await navigator.clipboard.writeText(text);
+      setStatus("Copied ✓", true);
+    } catch (e) {
+      ta.focus();
+      ta.select();
+      document.execCommand("copy");
+      setStatus("Copied ✓", true);
+    }
+  }
+
+  function setStatus(msg, ok=false) {
+    const el = document.getElementById("copystatus");
+    el.textContent = msg;
+    el.style.color = ok ? "#4bd37b" : "rgba(255,255,255,.8)";
+  }
+
+  document.getElementById("generate").addEventListener("click", generate);
+  document.getElementById("copy").addEventListener("click", copyOutput);
+  document.getElementById("clear").addEventListener("click", () => {
+    document.getElementById("input").value = "";
+    document.getElementById("output").value = "";
+    setStatus("");
+  });
+
+  const y = new Date().getFullYear();
+  document.getElementById("copyright").textContent = `© ${y} James Richmond`;
+
+  generate();
+</script>
+</body>
+</html>
